@@ -1,0 +1,12 @@
+Meeting B — E-Commerce Workflow & Payment Integration
+Date: 2026-12-11
+Participants: Maya (Consultant), Priya Nair (Client - Founder of CraftMarket)
+
+[00:00:12] Maya: Hi Priya, walk us through what you need for the CraftMarket checkout and notifications.
+[00:00:30] Priya Nair: Right now members sign up for paid plans, and we also want to sell digital vendor add-on packages at checkout using Stripe.
+[00:00:55] Maya: Are you already using Stripe as your primary payment gateway?
+[00:01:10] Priya Nair: Yes, Stripe is connected, though we also had vendors ask for PayPal Express and automated webhook notifications to send order receipts to our Slack channel.
+[00:01:38] Maya: Let's check what Brilliant Directories supports natively for Stripe, PayPal, and webhooks, and what needs custom integration. What emails should customers receive?
+[00:02:02] Priya Nair: Every paid order must trigger a custom branded confirmation email with invoice details and an automated Slack alert for our fulfillment team within 30 seconds.
+[00:02:28] Maya: Any dependencies on your side?
+[00:02:40] Priya Nair: Our finance team has to provide the live PayPal Business API credentials and approve the tax disclaimer text before we launch on February 1.

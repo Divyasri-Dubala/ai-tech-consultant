@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Tech Consultant — Unified Operations Console</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --border: #dfe5ef;
+      --text: #182230;
+      --muted: #5a677a;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45;
+    }
+    header {
+      background: #0f172a; color: #fff; padding: 14px 24px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .health-bar { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; font-weight: 600;
+      background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
+    }
+    .pill.ok { background: #14532d; color: #bbf7d0; border-color: #166534; }
+    .pill.err { background: #7f1d1d; color: #fecaca; border-color: #991b1b; }
+
+    .tabs {
+      display: flex; gap: 6px; padding: 12px 24px 0; background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      padding: 10px 18px; border: 1px solid transparent; border-bottom: none;
+      background: transparent; cursor: pointer; font-weight: 600; font-size: 14px;
+      color: var(--muted); border-radius: 8px 8px 0 0;
+    }
+    .tab-btn.active {
+      background: var(--bg); color: var(--primary); border-color: var(--border);
+      position: relative; top: 1px;
+    }
+
+    main { max-width: 1280px; margin: 20px auto; padding: 0 20px 40px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 16px; }
+    .card h3 { margin: 14px 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; color: var(--muted); }
+    input[type="text"], input[type="email"], input[type="number"], select, textarea {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px;
+      font: inherit; font-size: 14px; background: #fff;
+    }
+    textarea { min-height: 95px; resize: vertical; }
+
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    button {
+      padding: 9px 15px; border-radius: 7px; border: 1px solid var(--border);
+      background: #fff; color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.primary:hover { background: var(--primary-hover); }
+    button.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+    button.warn { background: var(--warn); color: #fff; border-color: var(--warn); }
+    button.err { background: var(--err); color: #fff; border-color: var(--err); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      background: #e2e8f0; color: #334155;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.err { background: var(--err-bg); color: var(--err); }
+
+    .box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; margin-top: 10px; white-space: pre-wrap; font-size: 14px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: #f8fafc; font-weight: 600; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .source-item { padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; margin-top: 6px; background: #fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AI Tech Consultant — Unified Operations Console</h1>
+      <div class="muted" style="color:#94a3b8;font-size:12px;">Shared Knowledge Brain API · Inbox Agent · Meeting-to-Scope</div>
+    </div>
+    <div class="health-bar" id="healthBar">
+      <span class="pill" id="h1">Task 1: checking...</span>
+      <span class="pill" id="h2">Task 2: checking...</span>
+      <span class="pill" id="h3">Task 3: checking...</span>
+      <span class="pill" id="hClaude">Claude API: checking...</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('tab1', this)">1. Knowledge Brain</button>
+    <button class="tab-btn" onclick="switchTab('tab2', this)">2. Inbox Agent</button>
+    <button class="tab-btn" onclick="switchTab('tab3', this)">3. Meeting to Scope</button>
+  </nav>
+
+  <main>
+    <!-- ================= TAB 1: KNOWLEDGE BRAIN ================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Ask the Knowledge Brain</h2>
+          <label for="kbQuestion">Product / Support Question</label>
+          <textarea id="kbQuestion" placeholder="e.g., How do I upload my website logo or configure Stripe?"></textarea>
+          <div class="row" style="margin-top:10px;">
+            <div style="flex:1;">
+              <label for="kbMode">Retrieval Mode</label>
+              <select id="kbMode">
+                <option value="hybrid">Hybrid (Semantic + BM25)</option>
+                <option value="semantic">Semantic Only</option>
+                <option value="keyword">Keyword (BM25) Only</option>
+              </select>
+            </div>
+            <div style="flex:1;">
+              <label for="kbModel">Claude Model</label>
+              <select id="kbModel">
+                <option value="claude-3-5-sonnet-latest">Claude 3.5 Sonnet</option>
+                <option value="claude-3-5-haiku-latest">Claude 3.5 Haiku</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary" onclick="askKnowledgeBrain()">Ask Knowledge Brain</button>
+            <span id="kbQueryStatus" class="muted"></span>
+          </div>
+          <div id="kbAnswerArea" style="display:none; margin-top:14px;">
+            <div class="row">
+              <span id="kbStatusBadge" class="badge"></span>
+              <span id="kbMeta" class="muted"></span>
+            </div>
+            <div id="kbAnswerText" class="box"></div>
+            <h3>Cited Sources</h3>
+            <div id="kbSources"></div>
+            <h3>Screenshot / Image Evidence</h3>
+            <div id="kbImages"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2>Sitemap Ingestion & Daily Sync</h2>
+            <div class="row">
+              <div style="width:130px;">
+                <label for="ingestMaxPages">Max Pages</label>
+                <input type="number" id="ingestMaxPages" value="15" min="1" max="500" />
+              </div>
+              <div style="padding-top:22px;">
+                <button class="primary" onclick="runIngestion()">Run Incremental Crawl</button>
+                <button onclick="refreshIngestionStatus()">Refresh Status</button>
+              </div>
+            </div>
+            <div id="ingestStatusBox" class="box">Loading ingestion status...</div>
+          </div>
+
+          <div class="card">
+            <h2>Human Expert Escalations</h2>
+            <p class="muted">Unanswered questions create escalation tasks. Resolving them feeds verified answers back into retrieval.</p>
+            <button onclick="loadEscalations()">Refresh Escalations</button>
+            <div id="escalationsList" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: INBOX AGENT ================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Incoming Customer Email</h2>
+          <label for="sampleEmailSelect">Load Sample from 50-Email Dataset</label>
+          <div class="row">
+            <select id="sampleEmailSelect" style="flex:1;"></select>
+            <button onclick="loadSelectedSampleEmail()">Load</button>
+          </div>
+          <div class="row">
+            <div style="flex:1;">
+              <label for="emName">Sender Name</label>
+              <input type="text" id="emName" value="Elena Vance" />
+            </div>
+            <div style="flex:1;">
+              <label for="emEmail">Sender Email</label>
+              <input type="email" id="emEmail" value="elena@localbiz.org" />
+            </div>
+          </div>
+          <label for="emSubject">Subject</label>
+          <input type="text" id="emSubject" value="How do I update my website logo?" />
+          <label for="emBody">Email Body</label>
+          <textarea id="emBody">Hi team, we rebranded this week and I want to upload our new PNG logo to the header. Where in the admin dashboard do I change it?</textarea>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary" onclick="processEmail()">Classify &amp; Draft via Task 1 API</button>
+            <span id="emStatus" class="muted"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Draft Review &amp; Human Approval</h2>
+          <div id="draftEmpty" class="muted">Process an email to inspect classification, Knowledge Brain evidence, and draft controls.</div>
+          <div id="draftPanel" style="display:none;">
+            <div class="row" id="draftBadges"></div>
+            <label for="draftReplyBox">Suggested Reply (editable)</label>
+            <textarea id="draftReplyBox" style="min-height:150px;"></textarea>
+            <label for="correctionReason">Correction / Feedback Reason (optional)</label>
+            <input type="text" id="correctionReason" placeholder="e.g., Shortened greeting, clarified step 2" />
+            <div class="row" style="margin-top:12px;">
+              <button class="ok" onclick="submitReview('approve')">Approve &amp; Send (Simulated)</button>
+              <button class="primary" onclick="submitReview('edit_and_send')">Save Edit &amp; Send</button>
+              <button class="warn" onclick="submitReview('escalate')">Escalate</button>
+              <button class="err" onclick="submitReview('reject')">Reject</button>
+            </div>
+            <div id="reviewResult" class="box" style="display:none;"></div>
+            <h3>Retrieved Knowledge Sources</h3>
+            <div id="draftSources"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>20-Consecutive-Approval Autonomy &amp; Safeguards</h2>
+        <p class="muted">Categories require 20 consecutive unchanged approvals to become eligible. Refund, complaint, quote, and project categories are permanently safety-locked.</p>
+        <button onclick="loadAutonomyStatus()">Refresh Autonomy Table</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Streak</th>
+              <th>Approved / Edited / Rejected</th>
+              <th>Safety Status</th>
+              <th>Autonomy Control</th>
+            </tr>
+          </thead>
+          <tbody id="autonomyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: MEETING TO SCOPE ================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>1. Initial Meeting Transcript</h2>
+          <div class="row">
+            <button onclick="loadTranscriptSample('meeting_a_website.txt', 't3Transcript')">Load Meeting A (Website)</button>
+            <button onclick="loadTranscriptSample('meeting_b_ecommerce.txt', 't3Transcript')">Load Meeting B (E-Commerce)</button>
+          </div>
+          <div class="row">
+            <div style="flex:1;">
+              <label for="t3ProjectName">Project Name</label>
+              <input type="text" id="t3ProjectName" value="LocalHomePros Website Refresh" />
+            </div>
+            <div style="flex:1;">
+              <label for="t3ClientName">Client Name</label>
+              <input type="text" id="t3ClientName" value="LocalHomePros" />
+            </div>
+            <div style="width:110px;">
+              <label for="t3Rate">Rate ($/hr)</label>
+              <input type="number" id="t3Rate" value="95" />
+            </div>
+          </div>
+          <label for="t3Transcript">Meeting Transcript</label>
+          <textarea id="t3Transcript" style="min-height:170px;" placeholder="Load Meeting A/B or paste transcript..."></textarea>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary" onclick="runScopePipeline()">Generate Scope, Estimates &amp; Proposal</button>
+            <span id="t3Status" class="muted"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>2. Follow-Up Meeting &amp; Baseline Diff</h2>
+          <label for="t3ProjectSelect">Target Existing Project</label>
+          <div class="row">
+            <select id="t3ProjectSelect" style="flex:1;"></select>
+            <button onclick="loadProjects()">Refresh</button>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button onclick="loadTranscriptSample('meeting_c_followup.txt', 't3FollowupTranscript')">Load Meeting C (Follow-Up)</button>
+          </div>
+          <label for="t3FollowupTranscript">Follow-Up Transcript</label>
+          <textarea id="t3FollowupTranscript" style="min-height:140px;" placeholder="Load Meeting C or paste follow-up transcript..."></textarea>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary" onclick="runFollowupDiff()">Compare vs Approved Baseline</button>
+            <span id="t3FollowupStatus" class="muted"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="t3OutputCard" style="display:none;">
+        <div class="row" style="justify-content:space-between;">
+          <h2 id="t3OutTitle">Project Output</h2>
+          <div class="row" id="t3ApprovalControls"></div>
+        </div>
+        <div id="t3DiffSection" style="display:none;">
+          <h3>Change Report vs Approved Baseline</h3>
+          <div id="t3DiffBox" class="box"></div>
+        </div>
+        <h3>Requirements &amp; Knowledge Brain Feasibility</h3>
+        <table>
+          <thead><tr><th>ID</th><th>Requirement</th><th>Feasibility (Task 1)</th><th>Rationale</th></tr></thead>
+          <tbody id="t3ReqBody"></tbody>
+        </table>
+        <h3>Task Estimates</h3>
+        <table>
+          <thead><tr><th>Task</th><th>Category</th><th>Low / Likely / High (hrs)</th><th>Reasoning</th></tr></thead>
+          <tbody id="t3EstBody"></tbody>
+        </table>
+        <div id="t3TotalsBox" class="box"></div>
+        <h3>Client-Ready Proposal</h3>
+        <div id="t3ProposalBox" class="box"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let API = { task1_url: "http://127.0.0.1:8001", task2_url: "http://127.0.0.1:8002", task3_url: "http://127.0.0.1:8003" };
+    let sampleEmails = [];
+    let currentDraft = null;
+    let sampleTranscripts = {};
+
+    async function init() {
+      try {
+        const cfg = await fetch("/config").then(r => r.json());
+        API = cfg;
+      } catch (_) {}
+      await Promise.all([checkHealth(), refreshIngestionStatus(), loadEscalations(), loadSampleDataset(), loadAutonomyStatus(), loadTranscriptSamples(), loadProjects()]);
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    async function checkHealth() {
+      const checks = [
+        { id: "h1", name: "Task 1", url: `${API.task1_url}/health` },
+        { id: "h2", name: "Task 2", url: `${API.task2_url}/health` },
+        { id: "h3", name: "Task 3", url: `${API.task3_url}/health` }
+      ];
+      let claudeOk = false;
+      for (const c of checks) {
+        const el = document.getElementById(c.id);
+        try {
+          const data = await fetch(c.url).then(r => r.json());
+          el.textContent = `${c.name}: OK`;
+          el.className = "pill ok";
+          if (data.claude_configured) claudeOk = true;
+        } catch (e) {
+          el.textContent = `${c.name}: Offline`;
+          el.className = "pill err";
+        }
+      }
+      const claudeEl = document.getElementById("hClaude");
+      claudeEl.textContent = claudeOk ? "Claude API: Configured" : "Claude API: Missing Key";
+      claudeEl.className = claudeOk ? "pill ok" : "pill err";
+    }
+
+    // ---------------- TASK 1 ----------------
+    async function refreshIngestionStatus() {
+      const box = document.getElementById("ingestStatusBox");
+      try {
+        const s = await fetch(`${API.task1_url}/ingestion/status`).then(r => r.json());
+        box.textContent = `Status: ${s.status}\nActive Articles: ${s.active_articles} | Chunks: ${s.active_chunks} | Analyzed Images: ${s.analyzed_images}\nLast Run Added: ${s.added_count} | Updated: ${s.updated_count} | Removed: ${s.removed_count} | Failed: ${s.failed_count}\n${s.notes || ""}`;
+      } catch (e) {
+        box.textContent = "Task 1 Knowledge Brain service unavailable.";
+      }
+    }
+
+    async function runIngestion() {
+      const maxPages = parseInt(document.getElementById("ingestMaxPages").value || "15", 10);
+      const box = document.getElementById("ingestStatusBox");
+      box.textContent = "Crawling sitemap politely... please wait.";
+      try {
+        const res = await fetch(`${API.task1_url}/ingestion/run?sync=true`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ max_pages: maxPages, force_reprocess: false, process_images: true })
+        });
+        const s = await res.json();
+        await refreshIngestionStatus();
+        await checkHealth();
+      } catch (e) {
+        box.textContent = `Ingestion failed: ${e}`;
+      }
+    }
+
+    async function askKnowledgeBrain() {
+      const q = document.getElementById("kbQuestion").value.trim();
+      if (!q) return;
+      const status = document.getElementById("kbQueryStatus");
+      status.textContent = "Querying Knowledge Brain...";
+      try {
+        const res = await fetch(`${API.task1_url}/query`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: q,
+            mode: document.getElementById("kbMode").value,
+            model: document.getElementById("kbModel").value,
+            include_images: true
+          })
+        });
+        const d = await res.json();
+        document.getElementById("kbAnswerArea").style.display = "block";
+        const badge = document.getElementById("kbStatusBadge");
+        badge.textContent = d.status.toUpperCase();
+        badge.className = "badge " + (d.status === "answered" ? "ok" : d.status === "insufficient_evidence" ? "warn" : "err");
+        document.getElementById("kbMeta").textContent = `Model: ${d.model_used} | Confidence: ${d.confidence} | ${d.latency_ms} ms | $${d.estimated_cost_usd}`;
+        document.getElementById("kbAnswerText").textContent = d.answer + (d.escalation_id ? `\n\n[Escalation Created: ${d.escalation_id}]` : "");
+
+        document.getElementById("kbSources").innerHTML = d.sources.length
+          ? d.sources.map(s => `<div class="source-item"><strong>${s.title}</strong> (${s.section_heading}, score ${s.relevance})<br><a href="${s.url}" target="_blank">${s.url}</a></div>`).join("")
+          : '<div class="muted">No cited sources.</div>';
+
+        document.getElementById("kbImages").innerHTML = d.images.length
+          ? d.images.map(i => `<div class="source-item"><strong>${i.image_id}</strong> ${i.uncertain ? '<span class="badge warn">Uncertain</span>' : ''}<br>${i.caption}<br><a href="${i.image_url}" target="_blank">View original image</a></div>`).join("")
+          : '<div class="muted">No screenshot evidence attached.</div>';
+
+        status.textContent = "";
+        loadEscalations();
+      } catch (e) {
+        status.textContent = `Knowledge service unavailable: ${e}`;
+      }
+    }
+
+    async function loadEscalations() {
+      const container = document.getElementById("escalationsList");
+      try {
+        const items = await fetch(`${API.task1_url}/escalations`).then(r => r.json());
+        if (!items.length) { container.innerHTML = '<div class="muted">No escalations yet.</div>'; return; }
+        container.innerHTML = items.slice(0, 8).map(e => `
+          <div class="source-item">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${e.id}</strong>
+              <span class="badge ${e.status === 'resolved' ? 'ok' : 'warn'}">${e.status}</span>
+            </div>
+            <div>${e.question}</div>
+            ${e.status === 'open' ? `
+              <div class="row" style="margin-top:6px;">
+                <input type="text" id="esc-ans-${e.id}" placeholder="Enter expert answer..." style="flex:1;" />
+                <button class="ok" onclick="resolveEscalation('${e.id}')">Resolve</button>
+              </div>` : `<div class="muted" style="margin-top:4px;">Expert Answer: ${e.expert_answer}</div>`}
+          </div>`).join("");
+      } catch (e) {
+        container.innerHTML = '<div class="muted">Knowledge service unavailable.</div>';
+      }
+    }
+
+    async function resolveEscalation(id) {
+      const ans = document.getElementById(`esc-ans-${id}`).value.trim();
+      if (!ans) return;
+      await fetch(`${API.task1_url}/escalations/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expert_answer: ans, reviewer: "human-expert", is_universal: true })
+      });
+      await loadEscalations();
+    }
+
+    // ---------------- TASK 2 ----------------
+    async function loadSampleDataset() {
+      try {
+        sampleEmails = await fetch(`${API.task2_url}/dataset`).then(r => r.json());
+        const sel = document.getElementById("sampleEmailSelect");
+        sel.innerHTML = sampleEmails.map((e, idx) => `<option value="${idx}">${e.email_id} [${e.expected_category}] — ${e.subject}</option>`).join("");
+      } catch (_) {}
+    }
+
+    function loadSelectedSampleEmail() {
+      const idx = parseInt(document.getElementById("sampleEmailSelect").value, 10);
+      const e = sampleEmails[idx];
+      if (!e) return;
+      document.getElementById("emName").value = e.sender_name;
+      document.getElementById("emEmail").value = e.sender_email;
+      document.getElementById("emSubject").value = e.subject;
+      document.getElementById("emBody").value = e.body;
+    }
+
+    async function processEmail() {
+      const st = document.getElementById("emStatus");
+      st.textContent = "Classifying & querying Knowledge Brain...";
+      try {
+        const res = await fetch(`${API.task2_url}/emails/process`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sender_name: document.getElementById("emName").value,
+            sender_email: document.getElementById("emEmail").value,
+            subject: document.getElementById("emSubject").value,
+            body: document.getElementById("emBody").value
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Failed");
+        currentDraft = d;
+        document.getElementById("draftEmpty").style.display = "none";
+        document.getElementById("draftPanel").style.display = "block";
+        document.getElementById("reviewResult").style.display = "none";
+        document.getElementById("draftBadges").innerHTML = `
+          <span class="badge">${d.category}</span>
+          <span class="badge ${d.risk_level === 'high' ? 'err' : d.risk_level === 'moderate' ? 'warn' : 'ok'}">Risk: ${d.risk_level}</span>
+          <span class="badge ${d.knowledge_status === 'unavailable' ? 'err' : d.knowledge_status === 'insufficient_evidence' ? 'warn' : 'ok'}">KB: ${d.knowledge_status}</span>
+          <span class="muted">${d.latency_ms} ms | $${d.estimated_cost_usd}</span>
+        `;
+        document.getElementById("draftReplyBox").value = d.suggested_reply;
+        document.getElementById("draftSources").innerHTML = d.sources.length
+          ? d.sources.map(s => `<div class="source-item"><strong>${s.title}</strong> (${s.relevance})<br><a href="${s.url}" target="_blank">${s.url}</a></div>`).join("")
+          : '<div class="muted">No product sources cited.</div>';
+        st.textContent = "";
+      } catch (e) {
+        st.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    async function submitReview(action) {
+      if (!currentDraft) return;
+      const res = await fetch(`${API.task2_url}/emails/${currentDraft.email_id}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          final_reply: document.getElementById("draftReplyBox").value,
+          correction_reason: document.getElementById("correctionReason").value
+        })
+      });
+      const r = await res.json();
+      const box = document.getElementById("reviewResult");
+      box.style.display = "block";
+      box.textContent = `Action: ${r.action} | Sent (Simulated): ${r.sent} | Edited: ${r.was_edited} | Category Streak: ${r.consecutive_unchanged}/20 | Autonomy Eligible: ${r.autonomy_eligible}`;
+      await loadAutonomyStatus();
+    }
+
+    async function loadAutonomyStatus() {
+      try {
+        const rows = await fetch(`${API.task2_url}/autonomy/status`).then(r => r.json());
+        document.getElementById("autonomyBody").innerHTML = rows.map(r => `
+          <tr>
+            <td><strong>${r.category}</strong></td>
+            <td>${r.consecutive_unchanged} / ${r.threshold}</td>
+            <td>${r.total_approved} / ${r.total_edited} / ${r.total_rejected}</td>
+            <td>${r.safety_restricted ? '<span class="badge err">Safety Locked</span>' : r.autonomy_eligible ? '<span class="badge ok">Eligible</span>' : '<span class="badge">Needs 20 Streak</span>'}</td>
+            <td>${r.safety_restricted ? '<span class="muted">Human Review Mandatory</span>' : `<button onclick="toggleAutonomy('${r.category}', ${!r.autonomy_enabled})" ${!r.autonomy_eligible ? 'disabled' : ''}>${r.autonomy_enabled ? 'Disable Auto-Send' : 'Enable Auto-Send'}</button>`}</td>
+          </tr>`).join("");
+      } catch (_) {}
+    }
+
+    async function toggleAutonomy(cat, enable) {
+      await fetch(`${API.task2_url}/autonomy/${cat}/toggle?enable=${enable}`, { method: "POST" });
+      await loadAutonomyStatus();
+    }
+
+    // ---------------- TASK 3 ----------------
+    async function loadTranscriptSamples() {
+      try {
+        const list = await fetch(`${API.task3_url}/transcripts/samples`).then(r => r.json());
+        list.forEach(item => { sampleTranscripts[item.filename] = item.content; });
+        if (sampleTranscripts["meeting_a_website.txt"] && !document.getElementById("t3Transcript").value) {
+          document.getElementById("t3Transcript").value = sampleTranscripts["meeting_a_website.txt"];
+        }
+        if (sampleTranscripts["meeting_c_followup.txt"] && !document.getElementById("t3FollowupTranscript").value) {
+          document.getElementById("t3FollowupTranscript").value = sampleTranscripts["meeting_c_followup.txt"];
+        }
+      } catch (_) {}
+    }
+
+    function loadTranscriptSample(filename, targetId) {
+      if (sampleTranscripts[filename]) {
+        document.getElementById(targetId).value = sampleTranscripts[filename];
+      }
+    }
+
+    async function loadProjects() {
+      try {
+        const projects = await fetch(`${API.task3_url}/projects`).then(r => r.json());
+        const sel = document.getElementById("t3ProjectSelect");
+        sel.innerHTML = projects.length
+          ? projects.map(p => `<option value="${p.id}">${p.id} — ${p.project_name} (Baseline v${p.approved_baseline_version || 'None'})</option>`).join("")
+          : '<option value="">No projects yet</option>';
+      } catch (_) {}
+    }
+
+    async function runScopePipeline() {
+      const st = document.getElementById("t3Status");
+      st.textContent = "Running 5-agent pipeline (may take 15-30s)...";
+      try {
+        const res = await fetch(`${API.task3_url}/projects/ingest`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project_name: document.getElementById("t3ProjectName").value,
+            client_name: document.getElementById("t3ClientName").value,
+            transcript_text: document.getElementById("t3Transcript").value,
+            hourly_rate_usd: parseFloat(document.getElementById("t3Rate").value || "95")
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Failed");
+        renderScopeOutput(d);
+        await loadProjects();
+        st.textContent = "Complete (pending human approval).";
+      } catch (e) {
+        st.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    async function runFollowupDiff() {
+      const pid = document.getElementById("t3ProjectSelect").value;
+      if (!pid) return;
+      const st = document.getElementById("t3FollowupStatus");
+      st.textContent = "Analyzing follow-up & comparing vs baseline...";
+      try {
+        const res = await fetch(`${API.task3_url}/projects/${pid}/followup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project_name: "Follow-up",
+            client_name: "Client",
+            meeting_title: "Follow-Up Meeting",
+            transcript_text: document.getElementById("t3FollowupTranscript").value,
+            hourly_rate_usd: parseFloat(document.getElementById("t3Rate").value || "95")
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Failed");
+        renderScopeOutput(d);
+        await loadProjects();
+        st.textContent = "Follow-up diff ready (pending human approval).";
+      } catch (e) {
+        st.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    function renderScopeOutput(d) {
+      document.getElementById("t3OutputCard").style.display = "block";
+      document.getElementById("t3OutTitle").textContent = `${d.project_name} (${d.project_id}) — Version ${d.version_number}`;
+      const badgeCls = d.approval_status === "approved" ? "ok" : d.approval_status === "rejected" ? "err" : "warn";
+      document.getElementById("t3ApprovalControls").innerHTML = `
+        <span class="badge ${badgeCls}">${d.approval_status.toUpperCase()}</span>
+        <button class="ok" onclick="approveVersion('${d.project_id}', ${d.version_number}, 'approved')">Approve Baseline</button>
+        <button class="err" onclick="approveVersion('${d.project_id}', ${d.version_number}, 'rejected')">Reject</button>
+      `;
+
+      const feasMap = {};
+      (d.feasibility || []).forEach(f => { feasMap[f.req_id] = f; });
+      document.getElementById("t3ReqBody").innerHTML = d.requirements.map(r => {
+        const f = feasMap[r.req_id] || {};
+        return `<tr><td><strong>${r.req_id}</strong></td><td>${r.title}<br><span class="muted">"${r.source_quote}"</span></td><td><span class="badge">${f.classification || 'n/a'}</span></td><td>${f.explanation || ''}</td></tr>`;
+      }).join("");
+
+      document.getElementById("t3EstBody").innerHTML = d.estimates.tasks.map(t =>
+        `<tr><td>${t.task_name}</td><td>${t.category}</td><td>${t.low_hours} / <strong>${t.likely_hours}</strong> / ${t.high_hours}</td><td>${t.reasoning}</td></tr>`
+      ).join("");
+
+      document.getElementById("t3TotalsBox").textContent =
+        `Total Hours: Low ${d.estimates.total_low_hours}h | Likely ${d.estimates.total_likely_hours}h | High ${d.estimates.total_high_hours}h\n` +
+        `Estimated Likely Cost: $${d.estimates.estimated_likely_cost_usd} (@ $${d.estimates.hourly_rate_usd}/hr)\n` +
+        `Run Metrics: ${d.model_used} | ${d.latency_ms} ms | $${d.estimated_cost_usd}`;
+
+      if (d.change_report) {
+        document.getElementById("t3DiffSection").style.display = "block";
+        const lines = d.change_report.changes.map(c =>
+          `[${c.change_type.toUpperCase()}] ${c.req_id} ${c.title}: ${c.detail} (Delta: ${c.hours_delta_likely}h${c.requires_extra_quote ? ' — EXTRA QUOTE REQUIRED' : ''})`
+        ).join("\n");
+        document.getElementById("t3DiffBox").textContent =
+          `Baseline v${d.change_report.baseline_version} -> v${d.change_report.new_version}\n${d.change_report.summary}\nTotal Hours Delta: ${d.change_report.total_hours_delta_likely}h\n\n${lines}`;
+      } else {
+        document.getElementById("t3DiffSection").style.display = "none";
+      }
+
+      document.getElementById("t3ProposalBox").textContent = d.proposal_markdown;
+    }
+
+    async function approveVersion(pid, ver, decision) {
+      const res = await fetch(`${API.task3_url}/projects/${pid}/versions/${ver}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, reviewer: "senior-consultant" })
+      });
+      const r = await res.json();
+      alert(`Version ${ver} marked ${r.approval_status}. Can send to client: ${r.can_send_to_client}`);
+      await loadProjects();
+    }
+
+    init();
+  </script>
+</body>
+</html>

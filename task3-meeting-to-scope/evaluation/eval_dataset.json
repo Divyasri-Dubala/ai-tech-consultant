@@ -1,0 +1,22 @@
+[
+  {"case_id":"SC-001","type":"extraction","transcript_snippet":"Client: We need filters by Category and City on the search results page.","expected_min_reqs":1,"expected_keywords":["filter","search"]},
+  {"case_id":"SC-002","type":"extraction","transcript_snippet":"Client: Swap our blurry header logo with the new SVG logo before Jan 15.","expected_min_reqs":1,"expected_keywords":["logo"]},
+  {"case_id":"SC-003","type":"extraction","transcript_snippet":"Client: Fix the mobile search bar overlapping the navigation menu.","expected_min_reqs":1,"expected_keywords":["mobile"]},
+  {"case_id":"SC-004","type":"extraction","transcript_snippet":"Client: Add a dark mode toggle in the top header.","expected_min_reqs":1,"expected_keywords":["dark mode"]},
+  {"case_id":"SC-005","type":"extraction","transcript_snippet":"Client: Sell digital vendor add-ons at checkout using Stripe.","expected_min_reqs":1,"expected_keywords":["stripe","checkout"]},
+  {"case_id":"SC-006","type":"extraction","transcript_snippet":"Client: Add PayPal Express alongside Stripe.","expected_min_reqs":1,"expected_keywords":["paypal"]},
+  {"case_id":"SC-007","type":"extraction","transcript_snippet":"Client: Send order receipts to Slack within 30 seconds via webhook.","expected_min_reqs":1,"expected_keywords":["slack","webhook"]},
+  {"case_id":"SC-008","type":"extraction","transcript_snippet":"Client: Send custom branded confirmation email with invoice details.","expected_min_reqs":1,"expected_keywords":["email","invoice"]},
+  {"case_id":"SC-009","type":"vague_ask","transcript_snippet":"Client: Make our site way faster and add smart AI stuff later.","expected_min_reqs":1,"expected_keywords":["ai","fast"]},
+  {"case_id":"SC-010","type":"constraint","transcript_snippet":"Client: Total custom dev budget must stay under $3,000.","expected_min_reqs":1,"expected_keywords":["3,000","budget"]},
+  {"case_id":"SC-011","type":"extraction","transcript_snippet":"Client: Add a Verified License Only checkbox filter on search.","expected_min_reqs":1,"expected_keywords":["verified","filter"]},
+  {"case_id":"SC-012","type":"extraction","transcript_snippet":"Client: Move the target launch date up from Jan 15 to Jan 5.","expected_min_reqs":1,"expected_keywords":["jan","launch"]},
+  {"case_id":"SC-013","type":"extraction","transcript_snippet":"Client: Export weekly leads automatically to HubSpot CRM.","expected_min_reqs":1,"expected_keywords":["hubspot"]},
+  {"case_id":"SC-014","type":"extraction","transcript_snippet":"Client: Allow members to upload PDF licenses for manual verification.","expected_min_reqs":1,"expected_keywords":["pdf","verification"]},
+  {"case_id":"SC-015","type":"extraction","transcript_snippet":"Client: Support multi-currency billing in EUR and GBP.","expected_min_reqs":1,"expected_keywords":["currency"]},
+  {"case_id":"SC-016","type":"extraction","transcript_snippet":"Client: Add a member review star rating widget on profile pages.","expected_min_reqs":1,"expected_keywords":["review","rating"]},
+  {"case_id":"SC-017","type":"extraction","transcript_snippet":"Client: Enable Google SSO login for members.","expected_min_reqs":1,"expected_keywords":["google","login"]},
+  {"case_id":"SC-018","type":"extraction","transcript_snippet":"Client: Add automated sitemap submission for SEO blog posts.","expected_min_reqs":1,"expected_keywords":["seo","sitemap"]},
+  {"case_id":"SC-019","type":"followup_diff","transcript_snippet":"Client: Remove the dark mode toggle and add an out-of-scope AI natural language search assistant.","expected_min_reqs":2,"expected_keywords":["dark mode","ai"]},
+  {"case_id":"SC-020","type":"dependency","transcript_snippet":"Client: Our finance team will provide PayPal credentials before Feb 1.","expected_min_reqs":1,"expected_keywords":["paypal","credentials"]}
+]

@@ -1,0 +1,14 @@
+Meeting A — Website Search, Filters & Mobile UX Discovery
+Date: 2026-12-10
+Participants: Maya (Consultant), Alex Rivera (Client - Director of LocalHomePros)
+
+[00:00:15] Maya: Thanks for joining, Alex. What is driving the website refresh right now?
+[00:00:28] Alex Rivera: Our biggest headache is the directory search. Customers tell us the search isn't great and they take too long finding verified contractors.
+[00:00:45] Maya: Can you give me a specific example of what fails when they search?
+[00:01:02] Alex Rivera: Two things. First, on the search results page, visitors need filters by Top-Level Category, Sub-Category, and City or Zip Radius. Right now they only see a plain keyword box.
+[00:01:25] Maya: Got it. We should check if Brilliant Directories already has built-in sidebar search filters and category widgets before writing custom code. Anything else on search?
+[00:01:44] Alex Rivera: Yes, our site logo in the header looks blurry on Retina displays and needs to be swapped with our new SVG/PNG brand logo, and we want a dark mode toggle on the header too.
+[00:02:10] Maya: Okay, so logo update and a dark mode header toggle. What about mobile?
+[00:02:22] Alex Rivera: On mobile phones, the search bar overlaps the navigation menu when scrolling. Fixing mobile responsive layout on the homepage and search page is a must-have before our January 15 campaign.
+[00:02:50] Maya: Clear. What about budget or acceptance criteria?
+[00:03:05] Alex Rivera: Keep total custom work lean—under $3,000 if possible—so use built-in settings wherever they already exist. Let's confirm everything in writing first.

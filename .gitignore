@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Environment & Secrets
+.env
+*.local
+
+# Databases & Crawl Cache (regenerable)
+*.db
+*.sqlite
+*.sqlite3
+task1-knowledge-brain/data/cache/
+task1-knowledge-brain/data/images/
+
+# IDE
+.vscode/
+.idea/

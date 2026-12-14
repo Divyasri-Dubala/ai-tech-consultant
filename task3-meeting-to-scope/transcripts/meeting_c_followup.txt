@@ -1,0 +1,12 @@
+Meeting C — Follow-Up & Scope Change Request (Continuation of Meeting A)
+Date: 2026-12-13
+Participants: Maya (Consultant), Alex Rivera (Client - Director of LocalHomePros)
+
+[00:00:10] Maya: Hi Alex, thanks for approving our baseline scope from Meeting A. You mentioned a few changes before we kick off?
+[00:00:25] Alex Rivera: Yes! First, good news: our team reviewed the mockups and we want to REMOVE the dark mode header toggle completely—we don't need dark mode anymore.
+[00:00:48] Maya: Noted—removing the dark mode toggle from the agreed baseline. What else changed?
+[00:01:05] Alex Rivera: For mobile search, we want to MODIFY the mobile UX requirement: instead of just fixing the header overlap, make the filter panel open as a sticky bottom drawer on mobile viewports.
+[00:01:30] Maya: Understood, that's a modification to the mobile layout deliverable. Anything new?
+[00:01:52] Alex Rivera: Yes, two additions. First, add a "Verified License Only" checkbox filter to search results. Second—and I know this wasn't in our first call—can we add an AI-powered natural language search assistant that reads homeowner problem descriptions and recommends contractors?
+[00:02:25] Maya: The AI natural language assistant is definitely outside our original baseline scope and will need a separate quote and timeline. Also, does your January 15 launch date still hold?
+[00:02:45] Alex Rivera: Actually, we moved our ad campaign up—we now need the core search filters and mobile sticky drawer live by January 5 instead of January 15.
