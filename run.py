@@ -20,13 +20,13 @@ def main() -> None:
     t1_port = os.getenv("TASK1_PORT", "8001")
     t2_port = os.getenv("TASK2_PORT", "8002")
     t3_port = os.getenv("TASK3_PORT", "8003")
-    ui_port = os.getenv("UI_PORT", "8000")
+    ui_port = os.getenv("PORT", os.getenv("UI_PORT", "8000"))
 
     services = [
         ("Task 1 Knowledge Brain", ROOT / "task1-knowledge-brain", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", t1_port]),
         ("Task 2 Inbox Agent", ROOT / "task2-inbox-agent", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", t2_port]),
         ("Task 3 Meeting to Scope", ROOT / "task3-meeting-to-scope", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", t3_port]),
-        ("Unified Web UI", ROOT / "ui", ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", ui_port]),
+        ("Unified Web UI", ROOT / "ui", ["-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", ui_port]),
     ]
 
     procs: list[tuple[str, subprocess.Popen]] = []
