@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 import time
 
-import anthropic
-
+from app.ai_provider import demo_draft_reply, generate_text, resolve_provider
 from app.classifier import classify_email
 from app.config import settings
 from app.db import NEVER_AUTO_SEND_CATEGORIES, db_session, new_id, utc_now_iso
@@ -18,10 +17,14 @@ MODEL_PRICING_USD_PER_M = {
     "claude-3-5-haiku-20241022": (0.80, 4.00),
     "claude-3-5-sonnet-latest": (3.00, 15.00),
     "claude-3-5-sonnet-20241022": (3.00, 15.00),
+    "gemini-2.0-flash": (0.0, 0.0),
+    "demo-local-drafter": (0.0, 0.0),
 }
 
 
 def _estimate_cost(model: str, in_tok: int, out_tok: int) -> float:
+    if model.startswith("demo") or model.startswith("gemini"):
+        return 0.0
     in_r, out_r = MODEL_PRICING_USD_PER_M.get(model, (3.00, 15.00))
     return round((in_tok * in_r + out_tok * out_r) / 1_000_000.0, 6)
 
@@ -119,7 +122,12 @@ async def process_email_pipeline(
 
     prompt_version, system_instruction = get_active_prompt(db_path)
     learned_notes = _get_recent_correction_examples(clf.category.value, db_path)
-    draft_model = email.model or settings.claude_primary_model
+    provider = resolve_provider(email.model)
+    draft_model = (
+        "demo-local-drafter"
+        if provider == "demo"
+        else (email.model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model))
+    )
 
     if kb_result.status == "unavailable":
         # Fail closed: do not fabricate product facts when Task 1 API is down
@@ -131,6 +139,14 @@ async def process_email_pipeline(
         )
         next_action = f"Retry Knowledge Brain lookup ({kb_result.error_message}) or handle manually."
         requires_human = True
+    elif provider == "demo":
+        suggested_reply, next_action = demo_draft_reply(email, clf, kb_result)
+        requires_human = (
+            kb_result.needs_human
+            or clf.category.value in NEVER_AUTO_SEND_CATEGORIES
+            or clf.risk_level == RiskLevel.HIGH
+            or not _is_auto_send_eligible(clf.category.value, clf.risk_level, db_path)
+        )
     else:
         evidence_text = (
             kb_result.answer
@@ -159,17 +175,15 @@ async def process_email_pipeline(
             "- Cite source URLs when product facts are used."
         )
 
-        client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
-        msg = await client.messages.create(
+        res = await generate_text(
+            system_instruction,
+            draft_prompt,
+            provider=provider,
             model=draft_model,
             max_tokens=700,
-            temperature=0.2,
-            system=system_instruction,
-            messages=[{"role": "user", "content": draft_prompt}],
         )
-        raw_text = "".join(
-            b.text for b in msg.content if getattr(b, "type", "") == "text"
-        ).strip()
+        draft_model = res.model_used
+        raw_text = res.text
         if raw_text.startswith("```"):
             raw_text = raw_text.split("\n", 1)[-1]
             if raw_text.endswith("```"):
@@ -182,11 +196,7 @@ async def process_email_pipeline(
             suggested_reply = raw_text
             next_action = "Human review"
 
-        total_cost += _estimate_cost(
-            draft_model,
-            getattr(msg.usage, "input_tokens", 0),
-            getattr(msg.usage, "output_tokens", 0),
-        )
+        total_cost += _estimate_cost(draft_model, res.input_tokens, res.output_tokens)
         requires_human = (
             kb_result.needs_human
             or clf.category.value in NEVER_AUTO_SEND_CATEGORIES

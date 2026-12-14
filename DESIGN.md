@@ -19,10 +19,14 @@ flowchart LR
     T2 -- "HTTP POST /query" --> T1
     T3 -- "HTTP POST /query" --> T1
 
+    subgraph Providers["AI Provider Abstraction (per task)"]
+        P["resolve_provider(): Claude | Gemini Free | Demo Fallback"]
+    end
+
     subgraph Task1["Task 1 (Python / FastAPI)"]
-        SM["Sitemap Diff & Polite Crawler"] --> PR["HTML + Claude Vision Parser"]
+        SM["Sitemap Diff & Polite Crawler"] --> PR["HTML + Vision / Alt Parser"]
         PR --> RET["Hybrid Store (fastembed + BM25 + RRF)"]
-        RET --> QA["Claude RAG Q&A + Escalation"]
+        RET --> QA["Q&A Synthesis + Escalation"]
     end
 
     subgraph Task2["Task 2 (Python / FastAPI)"]
@@ -40,32 +44,33 @@ flowchart LR
 
 ## 3. Key Design Choices & Rationale
 
+### AI Provider Abstraction & Zero-Cost `DEMO_MODE`
+To guarantee the system starts and demonstrates every workflow without requiring paid API credits, each task implements an `app/ai_provider.py` abstraction supporting three backends via `AI_PROVIDER=auto|claude|gemini|demo`:
+1. **Claude (`ANTHROPIC_API_KEY`)**: Primary LLM design using `claude-3-5-sonnet-latest` for reasoning/synthesis and `claude-3-5-haiku-latest` for high-frequency classification and vision extraction.
+2. **Gemini Free Tier (`GEMINI_API_KEY`)**: Optional zero-cost cloud LLM fallback via Gemini's REST API (`gemini-2.0-flash`) when no Anthropic key is present.
+3. **Demo Mode (`demo`, automatic when no keys are set or `DEMO_MODE=true`)**:
+   - **Task 1**: Runs real hybrid retrieval (`fastembed` + `BM25`) over crawled Brilliant Directories articles, synthesizes extractive answers with real URL citations, and strictly abstains + escalates when specific topic overlap is below threshold.
+   - **Task 2**: Calls Task 1 over HTTP, classifies emails deterministically across all 7 categories, and builds clearly labelled `[DEMO DRAFT]` replies preserving all human-approval and 20-streak safety locks.
+   - **Task 3**: Parses speaker turns, queries Task 1 over HTTP for every requirement's feasibility, builds structured deliverables/estimates/proposals (`[DEMO MODE]`), and detects baseline `added`/`modified`/`removed`/`out_of_scope` diffs on follow-up transcripts.
+
 ### Language Choice (Strict Python Across All Three Tasks)
-The brief designates Python for Tasks 1 and 3 and TypeScript (or Python without mixing languages) for Task 2. Because Node.js/npm was not installed on the target Windows workstation and we had under three hours to deliver a tested, runnable system, Task 2 is implemented entirely in strictly typed Python (`FastAPI`, `Pydantic v2`, `httpx`, `pytest`) with zero language mixing. Every endpoint has explicit request/response schemas.
+Because Node.js/npm was not installed on the target Windows workstation and delivery time was under three hours, Task 2 is implemented entirely in strictly typed Python (`FastAPI`, `Pydantic v2`, `httpx`, `pytest`) with zero language mixing. Every endpoint enforces typed request/response contracts.
 
 ### Task 1: Knowledge Brain
-- **Polite, Resumable Crawling**: Uses `asyncio.Semaphore(3)` plus a configurable `0.5s` delay between requests and exponential backoff retries on `429/5xx` (never retrying `404/403/410`). Every URL's status, content hash, and attempt count is persisted in SQLite (`manifest` table) so interrupted crawls resume cleanly and unchanged pages are skipped.
-- **Multimodal Screenshots**: Support articles often hide exact menu paths and button labels inside screenshots. `ingestion/parser.py` keeps each image paired with its section heading and nearby text; `multimodal/vision.py` downloads images locally and asks Claude Vision to extract visible UI labels while explicitly flagging `UNCERTAIN:` if text is blurry.
-- **Hybrid Retrieval**: Combines dense semantic embeddings (`fastembed` `BAAI/bge-small-en-v1.5`) with `BM25Okapi` keyword scoring (plus a token-overlap fallback when corpus size $N \le 3$ where BM25 IDF turns negative) fused via Reciprocal Rank Fusion (RRF). Why SQLite + local embeddings instead of external Pinecone/Postgres? Zero external database setup enables one-command startup (`python run.py`) while keeping vectors, chunks, and manifest ACID-consistent.
-- **Honest Abstention & Expert Loop**: If retrieval score $< 0.08$ or Claude marks `sufficient_evidence: false`, Task 1 returns `insufficient_evidence`, refuses to hallucinate, and logs an `ESC-*` ticket. When a human expert resolves it, universal answers are embedded into `expert_knowledge` and immediately become searchable.
+- **Polite, Resumable Crawling**: Uses `asyncio.Semaphore(3)`, `0.5s` delay between requests, and exponential backoff on `429/5xx` (never retrying `404/403/410`). URL state and content hashes persist in SQLite `manifest` so interrupted crawls resume cleanly.
+- **Multimodal Screenshots**: `ingestion/parser.py` pairs each image with its section heading and nearby text; `multimodal/vision.py` downloads images locally and uses Claude Vision when configured, or records alt/nearby-text captions marked `uncertain=True` in Demo Mode.
+- **Hybrid Retrieval**: Combines `fastembed` (`BAAI/bge-small-en-v1.5`) dense embeddings with `BM25Okapi` (plus token-overlap fallback when $N \le 3$) fused via Reciprocal Rank Fusion (RRF) inside single-file SQLite WAL for one-command startup.
+- **Honest Abstention & Expert Loop**: Low-confidence queries trigger `insufficient_evidence` and log `ESC-*` tasks; resolved universal answers embed into `expert_knowledge`.
 
 ### Task 2: Inbox Agent
-- **API-Only Dependency**: `app/knowledge_client.py` calls Task 1's `POST /query` over HTTP with retries and fail-closed degradation—if Task 1 is offline, Task 2 states the knowledge service is unavailable rather than inventing product steps.
-- **20-Consecutive-Approval Rule + Hard Safety Locks**: Tracks `consecutive_unchanged` per category by comparing normalized draft text against the final sent text (`texts_match_unchanged`). Any edit, rejection, or escalation resets the streak to `0` and revokes `autonomy_enabled`. High-risk categories (`refund_cancellation`, `complaint`, `quote_request`, `project_request`) are permanently `safety_restricted` and can never auto-send regardless of streak.
-- **Idempotent Simulated Delivery**: `send_log` keys on `idempotency_key` so retries never double-send. Email delivery is simulated locally in SQLite rather than wired to SMTP/Gmail.
+- **API-Only Knowledge Dependency**: Calls Task 1 `POST /query` over HTTP and fails closed (`Knowledge Brain unavailable`) if Task 1 is unreachable.
+- **20-Consecutive-Approval Rule + Hard Safety Locks**: Tracks `consecutive_unchanged` using normalized exact-match comparison (`texts_match_unchanged`). Any edit or rejection resets the streak to `0`. `refund_cancellation`, `complaint`, `quote_request`, and `project_request` are permanently `safety_restricted`.
 
 ### Task 3: Meeting to Scope
-- **Five Single-Purpose Agents**: Separating `TranscriptAnalystAgent`, `ProductFeasibilityAgent`, `ScopeAgent`, `EstimationAgent`, and `ProposalAndReviewAgent` prevents one giant prompt from conflating client wishes with confirmed capabilities. Calling Task 1 in Step 2 identifies `existing_configuration` features (1–3h config) before estimating custom builds.
-- **Long Transcript Handling**: `chunk_transcript` splits large transcripts into overlapping speaker-preserving windows (`5500` chars, `4`-line overlap) and merges deduplicated requirements with verbatim `source_quote` evidence.
-- **Baseline Diff & Approval Gate**: Follow-up meetings (Meeting C) compare against the **approved baseline version** (`approved_baseline_version`), not an unapproved draft, classifying items as `added`, `modified`, `removed`, or `out_of_scope` with hours delta. Nothing can be sent to clients until `approval_status == "approved"`.
+- **Five Single-Purpose Agents**: `TranscriptAnalystAgent`, `ProductFeasibilityAgent` (calls Task 1 API), `ScopeAgent`, `EstimationAgent`, and `ProposalAndReviewAgent` prevent conflating client wishes with confirmed capabilities.
+- **Baseline Diff & Approval Gate**: Meeting C compares strictly against `approved_baseline_version`, flagging out-of-scope asks (`requires_extra_quote=True`), and blocks client delivery until `approval_status == "approved"`.
 
-## 4. Model Choices
-- **Primary Synthesis & Reasoning (`claude-3-5-sonnet-latest`)**: Used for RAG Q&A synthesis, customer reply drafting, and complex scope/estimation/diff reasoning where instruction-following and nuance matter most.
-- **Fast Classification & Vision Extraction (`claude-3-5-haiku-latest`)**: Used for email triage (7-way JSON classification), screenshot UI text extraction, and per-requirement feasibility classification to cut latency and cost on high-frequency structured steps.
-
-## 5. Features Intentionally Dropped & What Breaks Next
-- **Dropped**: Live OAuth Gmail/SMTP sending (simulated in `send_log` for safety), external vector DB server (replaced with SQLite + `fastembed`), and full 500+ page crawl on startup (default batch cap `30` pages for speed; configurable via UI or `CRAWL_MAX_PAGES`).
-- **Known Limitations & Next Steps**:
-  1. Single-file SQLite WAL handles moderate agency volume cleanly, but multi-worker production deployment should migrate to PostgreSQL + `pgvector`.
-  2. Email delivery and Slack/CRM webhooks are simulated; adding an outbound adapter behind an explicit feature flag is the next step after evaluation sign-off.
-  3. Automatic prompt rewriting from human edits currently injects the top-3 recent correction notes into context; adding offline regression gating before activating a new `prompt_versions` row will harden self-improvement.
+## 4. Known Limitations & Demo Mode Trade-offs
+1. **Demo Mode Extractive & Rule Limitations**: Without a live LLM, Demo Mode cannot paraphrase complex multi-article answers, analyze raw screenshot pixels beyond nearby HTML text/alt attributes, or interpret arbitrary novel phrasing outside its rule/retrieval patterns. All demo outputs are explicitly labelled so reviewers never mistake them for live LLM generation.
+2. **Bounded Initial Crawl**: Default ingestion caps at 20–30 pages for fast startup (1,719 URLs exist in the full sitemap); running `POST /ingestion/run` with a higher `max_pages` expands coverage.
+3. **Simulated Outbound Actions**: Email sending (`send_log`) and Slack/CRM integrations are simulated locally in SQLite for safety.

@@ -41,13 +41,17 @@ async def health() -> dict:
     with db_session() as conn:
         projects_count = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
         versions_count = conn.execute("SELECT COUNT(*) FROM scope_versions").fetchone()[0]
+    provider = settings.active_provider()
     return {
         "status": "ok",
         "service": "task3-meeting-to-scope",
         "projects": projects_count,
         "scope_versions": versions_count,
         "knowledge_api_url": settings.knowledge_api_url,
+        "active_provider": provider,
+        "demo_mode": provider == "demo",
         "claude_configured": bool(settings.anthropic_api_key),
+        "gemini_configured": bool(settings.gemini_api_key),
     }
 
 

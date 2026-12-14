@@ -115,7 +115,7 @@
       <span class="pill" id="h1">Task 1: checking...</span>
       <span class="pill" id="h2">Task 2: checking...</span>
       <span class="pill" id="h3">Task 3: checking...</span>
-      <span class="pill" id="hClaude">Claude API: checking...</span>
+      <span class="pill" id="hClaude">Provider: checking...</span>
     </div>
   </header>
 
@@ -143,8 +143,11 @@
               </select>
             </div>
             <div style="flex:1;">
-              <label for="kbModel">Claude Model</label>
+              <label for="kbModel">AI Provider / Model</label>
               <select id="kbModel">
+                <option value="">Auto (Active Provider)</option>
+                <option value="demo-local-extractive">Demo Mode (Local Extractive)</option>
+                <option value="gemini-2.0-flash">Gemini 2.0 Flash (Free Key)</option>
                 <option value="claude-3-5-sonnet-latest">Claude 3.5 Sonnet</option>
                 <option value="claude-3-5-haiku-latest">Claude 3.5 Haiku</option>
               </select>
@@ -367,22 +370,34 @@
         { id: "h2", name: "Task 2", url: `${API.task2_url}/health` },
         { id: "h3", name: "Task 3", url: `${API.task3_url}/health` }
       ];
+      let activeProv = "demo";
       let claudeOk = false;
+      let geminiOk = false;
       for (const c of checks) {
         const el = document.getElementById(c.id);
         try {
           const data = await fetch(c.url).then(r => r.json());
           el.textContent = `${c.name}: OK`;
           el.className = "pill ok";
+          if (data.active_provider) activeProv = data.active_provider;
           if (data.claude_configured) claudeOk = true;
+          if (data.gemini_configured) geminiOk = true;
         } catch (e) {
           el.textContent = `${c.name}: Offline`;
           el.className = "pill err";
         }
       }
       const claudeEl = document.getElementById("hClaude");
-      claudeEl.textContent = claudeOk ? "Claude API: Configured" : "Claude API: Missing Key";
-      claudeEl.className = claudeOk ? "pill ok" : "pill err";
+      if (activeProv === "claude" && claudeOk) {
+        claudeEl.textContent = "Provider: Claude API";
+        claudeEl.className = "pill ok";
+      } else if (activeProv === "gemini" && geminiOk) {
+        claudeEl.textContent = "Provider: Gemini Free API";
+        claudeEl.className = "pill ok";
+      } else {
+        claudeEl.textContent = "Provider: DEMO MODE (No API Key)";
+        claudeEl.className = "pill ok";
+      }
     }
 
     // ---------------- TASK 1 ----------------
@@ -420,13 +435,14 @@
       const status = document.getElementById("kbQueryStatus");
       status.textContent = "Querying Knowledge Brain...";
       try {
+        const modelVal = document.getElementById("kbModel").value;
         const res = await fetch(`${API.task1_url}/query`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             question: q,
             mode: document.getElementById("kbMode").value,
-            model: document.getElementById("kbModel").value,
+            model: modelVal ? modelVal : null,
             include_images: true
           })
         });

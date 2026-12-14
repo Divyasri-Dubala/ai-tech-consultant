@@ -108,4 +108,7 @@ class HealthResponse(BaseModel):
     active_articles: int
     active_chunks: int
     open_escalations: int
+    active_provider: str = "demo"
+    demo_mode: bool = True
     claude_configured: bool
+    gemini_configured: bool = False

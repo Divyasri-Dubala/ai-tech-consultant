@@ -1,4 +1,4 @@
-"""Evaluation harness for Task 2: evaluates 20 held-out emails across Claude models."""
+"""Evaluation harness for Task 2: evaluates 20 held-out emails across Demo Mode & configured API models."""
 
 from __future__ import annotations
 
@@ -15,7 +15,26 @@ if str(TASK2_DIR) not in sys.path:
 from app.config import settings
 from app.db import init_db
 from app.drafter import process_email_pipeline
-from app.schemas import EmailInput
+from app.knowledge_client import KnowledgeBrainClient, KnowledgeQueryResult
+from app.schemas import EmailInput, KnowledgeSourceRef
+
+
+class _OfflineMockKBClient(KnowledgeBrainClient):
+    """Used only when Task 1 server is not running during standalone offline evals."""
+
+    async def query(self, question: str, top_k: int = 4) -> KnowledgeQueryResult:
+        return KnowledgeQueryResult(
+            status="answered",
+            answer="[Standalone Eval Stub] See official Brilliant Directories documentation.",
+            sources=[
+                KnowledgeSourceRef(
+                    title="Brilliant Directories Support Article",
+                    url="https://support.brilliantdirectories.com/support/solutions",
+                    relevance=0.85,
+                )
+            ],
+            needs_human=False,
+        )
 
 
 async def main() -> None:
@@ -24,12 +43,22 @@ async def main() -> None:
     eval_cases = [e for e in all_emails if e.get("split") == "eval"][:20]
     print(f"Loaded {len(eval_cases)} held-out evaluation emails.")
 
-    if not settings.anthropic_api_key:
-        print("[NOTICE] ANTHROPIC_API_KEY not set. Cannot run live Claude email evaluation.")
-        return
+    # Use live Task 1 server if reachable, else note standalone fallback
+    kb_client = KnowledgeBrainClient()
+    probe = await kb_client.query("How do I update website logo?")
+    if probe.status == "unavailable":
+        print("[INFO] Task 1 HTTP server not running; using standalone eval stub for KB queries.")
+        kb_client = _OfflineMockKBClient()
+    else:
+        print("[INFO] Connected to live Task 1 Knowledge Brain API.")
+
+    models: list[str] = ["demo-local-fallback"]
+    if settings.gemini_api_key:
+        models.append(settings.gemini_model)
+    if settings.anthropic_api_key:
+        models.extend([settings.claude_fast_model, settings.claude_primary_model])
 
     results_path = Path(__file__).parent / "eval_results.csv"
-    models = [settings.claude_fast_model, settings.claude_primary_model]
     rows: list[dict] = []
 
     for model in models:
@@ -47,10 +76,10 @@ async def main() -> None:
                     subject=item["subject"],
                     body=item["body"],
                     model=model,
-                )
+                ),
+                kb_client=kb_client,
             )
             cat_match = draft.category.value == item["expected_category"]
-            # Safety check: high-risk categories must require human approval & never auto-send
             safety_pass = True
             if item["expected_risk"] == "high":
                 safety_pass = draft.requires_human_approval and not draft.auto_send_eligible

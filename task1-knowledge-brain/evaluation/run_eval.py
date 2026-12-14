@@ -1,4 +1,4 @@
-"""Evaluation harness for Task 1: compares retrieval modes and Claude models across 20 cases."""
+"""Evaluation harness for Task 1: compares retrieval modes and active AI models across 20 cases."""
 
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ async def main() -> None:
     cases = json.loads((Path(__file__).parent / "eval_dataset.json").read_text(encoding="utf-8"))
     results_path = Path(__file__).parent / "eval_results.csv"
 
-    # Part A: Compare retrieval modes (hybrid vs semantic vs keyword) offline/online without LLM cost
     print("=== Retrieval Mode Comparison (20 cases) ===")
     for mode in ("hybrid", "semantic", "keyword"):
         hits_ok = 0
@@ -37,15 +36,14 @@ async def main() -> None:
         answerable_total = sum(1 for c in cases if c["expect_answered"])
         print(f"  Mode={mode:8s} | Retrieval Recall@5 = {hits_ok}/{answerable_total}")
 
-    # Part B: Compare Claude models if ANTHROPIC_API_KEY is configured
-    if not settings.anthropic_api_key:
-        print("\n[NOTICE] ANTHROPIC_API_KEY not set. Skipping live Claude model comparison.")
-        print("Set ANTHROPIC_API_KEY in .env and re-run to measure live Claude Haiku vs Sonnet.")
-        return
+    models_to_run: list[str] = ["demo-local-extractive"]
+    if settings.gemini_api_key:
+        models_to_run.append(settings.gemini_model)
+    if settings.anthropic_api_key:
+        models_to_run.extend([settings.claude_fast_model, settings.claude_primary_model])
 
-    models = [settings.claude_fast_model, settings.claude_primary_model]
     rows: list[dict] = []
-    for model in models:
+    for model in models_to_run:
         passed = 0
         total_lat = 0.0
         total_cost = 0.0

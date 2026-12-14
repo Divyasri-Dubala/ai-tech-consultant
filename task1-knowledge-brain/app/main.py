@@ -54,12 +54,16 @@ app.add_middleware(
 @app.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
     stats = get_stats()
+    provider = settings.active_provider()
     return HealthResponse(
         status="ok",
         active_articles=stats["active_articles"],
         active_chunks=stats["active_chunks"],
         open_escalations=stats["open_escalations"],
+        active_provider=provider,
+        demo_mode=(provider == "demo"),
         claude_configured=bool(settings.anthropic_api_key),
+        gemini_configured=bool(settings.gemini_api_key),
     )
 
 

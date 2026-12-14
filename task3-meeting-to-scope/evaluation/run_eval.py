@@ -1,4 +1,4 @@
-"""Evaluation harness for Task 3: evaluates 20 scope extraction cases + full Meeting A -> C diff."""
+"""Evaluation harness for Task 3: evaluates 20 scope extraction cases across Demo Mode & configured API models."""
 
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ async def main() -> None:
     cases = json.loads((Path(__file__).parent / "eval_dataset.json").read_text(encoding="utf-8"))
     results_path = Path(__file__).parent / "eval_results.csv"
 
-    if not settings.anthropic_api_key:
-        print("[NOTICE] ANTHROPIC_API_KEY not set. Cannot run live Claude Task 3 evaluation.")
-        return
+    models: list[str] = ["demo-local-agents"]
+    if settings.gemini_api_key:
+        models.append(settings.gemini_model)
+    if settings.anthropic_api_key:
+        models.extend([settings.claude_fast_model, settings.claude_primary_model])
 
-    models = [settings.claude_fast_model, settings.claude_primary_model]
     rows: list[dict] = []
-
     for model in models:
         passed = 0
         total_lat = 0.0

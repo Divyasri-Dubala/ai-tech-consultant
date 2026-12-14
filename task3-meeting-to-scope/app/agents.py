@@ -5,8 +5,16 @@ from __future__ import annotations
 import json
 import time
 
-import anthropic
-
+from app.ai_provider import (
+    demo_build_estimates,
+    demo_build_proposal,
+    demo_build_scope,
+    demo_classify_feasibility,
+    demo_compare_baseline,
+    demo_extract_requirements,
+    generate_text,
+    resolve_provider,
+)
 from app.config import settings
 from app.db import db_session, new_id, utc_now_iso
 from app.knowledge_client import KnowledgeBrainClient
@@ -27,10 +35,14 @@ MODEL_PRICING_USD_PER_M = {
     "claude-3-5-haiku-20241022": (0.80, 4.00),
     "claude-3-5-sonnet-latest": (3.00, 15.00),
     "claude-3-5-sonnet-20241022": (3.00, 15.00),
+    "gemini-2.0-flash": (0.0, 0.0),
+    "demo-local-agents": (0.0, 0.0),
 }
 
 
 def _estimate_cost(model: str, in_tok: int, out_tok: int) -> float:
+    if model.startswith("demo") or model.startswith("gemini"):
+        return 0.0
     in_r, out_r = MODEL_PRICING_USD_PER_M.get(model, (3.00, 15.00))
     return round((in_tok * in_r + out_tok * out_r) / 1_000_000.0, 6)
 
@@ -65,31 +77,22 @@ def chunk_transcript(transcript_text: str, max_chars: int = 5500, overlap_lines:
     return segments
 
 
-async def _call_claude_json(
+async def _call_llm_json(
     system_prompt: str,
     user_prompt: str,
+    provider: str,
     model: str,
     max_tokens: int = 1800,
 ) -> tuple[dict | list, float]:
-    if not settings.anthropic_api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY is not configured; cannot run Task 3 agents.")
-    client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
-    msg = await client.messages.create(
+    res = await generate_text(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        provider=provider,
         model=model,
         max_tokens=max_tokens,
-        temperature=0.0,
-        system=system_prompt,
-        messages=[{"role": "user", "content": user_prompt}],
     )
-    raw_text = "".join(
-        b.text for b in msg.content if getattr(b, "type", "") == "text"
-    )
-    cost = _estimate_cost(
-        model,
-        getattr(msg.usage, "input_tokens", 0),
-        getattr(msg.usage, "output_tokens", 0),
-    )
-    return _parse_json(raw_text), cost
+    cost = _estimate_cost(res.model_used, res.input_tokens, res.output_tokens)
+    return _parse_json(res.text), cost
 
 
 # ---------------------------------------------------------------------------
@@ -97,10 +100,26 @@ async def _call_claude_json(
 # ---------------------------------------------------------------------------
 async def run_transcript_analyst(
     transcript_text: str,
-    model: str,
+    model: str | None = None,
 ) -> tuple[list[ExtractedRequirement], float]:
     """Extract structured requirements from segmented transcripts and merge without duplicates."""
+    provider = resolve_provider(model)
     segments = chunk_transcript(transcript_text)
+    if provider == "demo":
+        all_reqs: list[ExtractedRequirement] = []
+        seen_titles: set[str] = set()
+        counter = 1
+        for seg in segments:
+            for item in demo_extract_requirements(seg):
+                norm = item.title.lower()
+                if norm not in seen_titles:
+                    seen_titles.add(norm)
+                    item.req_id = f"REQ-{counter:03d}"
+                    all_reqs.append(item)
+                    counter += 1
+        return all_reqs, 0.0
+
+    chosen_model = model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model)
     total_cost = 0.0
     raw_reqs: list[dict] = []
 
@@ -115,26 +134,26 @@ async def run_transcript_analyst(
     )
 
     for idx, seg in enumerate(segments):
-        data, cost = await _call_claude_json(
+        data, cost = await _call_llm_json(
             sys_prompt,
             f"Segment {idx + 1}/{len(segments)}:\n\n{seg}",
-            model=model,
+            provider=provider,
+            model=chosen_model,
             max_tokens=1600,
         )
         total_cost += cost
         if isinstance(data, dict):
             raw_reqs.extend(data.get("requirements", []))
 
-    # Deduplicate by normalized title while assigning stable sequential IDs
-    seen_titles: set[str] = set()
+    seen_titles_llm: set[str] = set()
     requirements: list[ExtractedRequirement] = []
     counter = 1
     for item in raw_reqs:
         title = str(item.get("title", "")).strip()
         norm = title.lower()
-        if not title or norm in seen_titles:
+        if not title or norm in seen_titles_llm:
             continue
-        seen_titles.add(norm)
+        seen_titles_llm.add(norm)
         requirements.append(
             ExtractedRequirement(
                 req_id=f"REQ-{counter:03d}",
@@ -164,9 +183,11 @@ async def run_transcript_analyst(
 async def run_feasibility_agent(
     requirements: list[ExtractedRequirement],
     kb_client: KnowledgeBrainClient,
-    model: str,
+    model: str | None = None,
 ) -> tuple[list[FeasibilityAssessment], float]:
     """Query Task 1 Knowledge Brain for every requirement and classify existing vs custom work."""
+    provider = resolve_provider(model)
+    chosen_model = model or (settings.gemini_model if provider == "gemini" else settings.claude_fast_model)
     total_cost = 0.0
     assessments: list[FeasibilityAssessment] = []
 
@@ -183,6 +204,10 @@ async def run_feasibility_agent(
         kb_res = await kb_client.check_capability(
             f"Does the platform support: {req.title}. {req.description}"
         )
+        if provider == "demo":
+            assessments.append(demo_classify_feasibility(req, kb_res))
+            continue
+
         if kb_res.status == "unavailable":
             assessments.append(
                 FeasibilityAssessment(
@@ -213,7 +238,9 @@ async def run_feasibility_agent(
             f"Knowledge Brain Answer:\n{kb_res.answer}\n"
             f"Sources: {json.dumps(kb_res.sources)}"
         )
-        data, cost = await _call_claude_json(sys_prompt, user_prompt, model=model, max_tokens=400)
+        data, cost = await _call_llm_json(
+            sys_prompt, user_prompt, provider=provider, model=chosen_model, max_tokens=400
+        )
         total_cost += cost
         cls = (
             data.get("classification", "needs_clarification")
@@ -248,8 +275,13 @@ async def run_scope_agent(
     client_name: str,
     requirements: list[ExtractedRequirement],
     feasibility: list[FeasibilityAssessment],
-    model: str,
+    model: str | None = None,
 ) -> tuple[ScopeOfWork, float]:
+    provider = resolve_provider(model)
+    if provider == "demo":
+        return demo_build_scope(project_name, client_name, requirements, feasibility), 0.0
+
+    chosen_model = model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model)
     sys_prompt = (
         "You are Agent 3: Scope Agent.\n"
         "Convert extracted requirements and Knowledge Brain feasibility results into a clear, testable Scope of Work.\n"
@@ -273,8 +305,8 @@ async def run_scope_agent(
         "requirements": [r.model_dump() for r in requirements],
         "feasibility": [f.model_dump() for f in feasibility],
     }
-    data, cost = await _call_claude_json(
-        sys_prompt, json.dumps(payload, indent=2), model=model, max_tokens=2000
+    data, cost = await _call_llm_json(
+        sys_prompt, json.dumps(payload, indent=2), provider=provider, model=chosen_model, max_tokens=2000
     )
     assert isinstance(data, dict)
     deliverables = [
@@ -308,8 +340,13 @@ async def run_estimation_agent(
     feasibility: list[FeasibilityAssessment],
     scope: ScopeOfWork,
     hourly_rate_usd: float,
-    model: str,
+    model: str | None = None,
 ) -> tuple[EstimateSummary, float]:
+    provider = resolve_provider(model)
+    if provider == "demo":
+        return demo_build_estimates(requirements, feasibility, hourly_rate_usd), 0.0
+
+    chosen_model = model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model)
     sys_prompt = (
         "You are Agent 4: Estimation Agent.\n"
         "Break deliverables into engineering tasks with low, likely, and high hour estimates.\n"
@@ -326,8 +363,8 @@ async def run_estimation_agent(
         "feasibility": [f.model_dump() for f in feasibility],
         "deliverables": [d.model_dump() for d in scope.deliverables],
     }
-    data, cost = await _call_claude_json(
-        sys_prompt, json.dumps(payload, indent=2), model=model, max_tokens=2000
+    data, cost = await _call_llm_json(
+        sys_prompt, json.dumps(payload, indent=2), provider=provider, model=chosen_model, max_tokens=2000
     )
     assert isinstance(data, dict)
     tasks: list[TaskEstimate] = []
@@ -383,8 +420,13 @@ async def run_proposal_agent(
     estimates: EstimateSummary,
     feasibility: list[FeasibilityAssessment],
     change_report: ChangeReport | None,
-    model: str,
+    model: str | None = None,
 ) -> tuple[str, float]:
+    provider = resolve_provider(model)
+    if provider == "demo":
+        return demo_build_proposal(project_name, client_name, scope, estimates, change_report), 0.0
+
+    chosen_model = model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model)
     sys_prompt = (
         "You are Agent 5: Proposal and Review Agent.\n"
         "Write a clear, client-ready Markdown proposal combining the Scope of Work and Hour Estimates.\n"
@@ -402,8 +444,8 @@ async def run_proposal_agent(
         "feasibility": [f.model_dump() for f in feasibility],
         "change_report": change_report.model_dump() if change_report else None,
     }
-    data, cost = await _call_claude_json(
-        sys_prompt, json.dumps(payload, indent=2), model=model, max_tokens=2200
+    data, cost = await _call_llm_json(
+        sys_prompt, json.dumps(payload, indent=2), provider=provider, model=chosen_model, max_tokens=2200
     )
     assert isinstance(data, dict)
     return str(data.get("proposal_markdown", "")).strip(), cost
@@ -418,9 +460,14 @@ async def compare_against_baseline(
     new_estimates: EstimateSummary,
     baseline_version: int,
     new_version: int,
-    model: str,
+    model: str | None = None,
 ) -> tuple[ChangeReport, float]:
     """Compare follow-up meeting requirements against the approved baseline scope."""
+    provider = resolve_provider(model)
+    if provider == "demo":
+        return demo_compare_baseline(baseline_payload, new_requirements, baseline_version, new_version), 0.0
+
+    chosen_model = model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model)
     sys_prompt = (
         "You are the Scope Change & Diff Reviewer.\n"
         "Compare the APPROVED BASELINE requirements and estimates against the FOLLOW-UP requirements.\n"
@@ -440,8 +487,8 @@ async def compare_against_baseline(
         "followup_requirements": [r.model_dump() for r in new_requirements],
         "followup_estimates": new_estimates.model_dump(),
     }
-    data, cost = await _call_claude_json(
-        sys_prompt, json.dumps(payload, indent=2), model=model, max_tokens=1600
+    data, cost = await _call_llm_json(
+        sys_prompt, json.dumps(payload, indent=2), provider=provider, model=chosen_model, max_tokens=1600
     )
     assert isinstance(data, dict)
     changes = [
@@ -487,8 +534,17 @@ async def run_meeting_to_scope_pipeline(
     db_path: str | None = None,
 ) -> ProjectVersionOutput:
     t0 = time.perf_counter()
-    selected_model = model or settings.claude_primary_model
-    fast_model = model or settings.claude_fast_model
+    provider = resolve_provider(model)
+    selected_model = (
+        "demo-local-agents"
+        if provider == "demo"
+        else (model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model))
+    )
+    fast_model = (
+        "demo-local-agents"
+        if provider == "demo"
+        else (model or (settings.gemini_model if provider == "gemini" else settings.claude_fast_model))
+    )
     kb = kb_client or KnowledgeBrainClient()
     now = utc_now_iso()
     total_cost = 0.0

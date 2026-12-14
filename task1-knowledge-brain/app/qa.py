@@ -1,4 +1,4 @@
-"""Claude-powered RAG Q&A pipeline with citations, abstention, and prompt-injection defense."""
+"""RAG Q&A pipeline with AI provider abstraction (Claude, optional Gemini, or Demo Mode)."""
 
 from __future__ import annotations
 
@@ -6,22 +6,26 @@ import json
 import time
 from typing import Literal
 
-import anthropic
-
+from app.ai_provider import (
+    generate_with_claude,
+    generate_with_gemini,
+    resolve_provider,
+    synthesize_demo_kb_answer,
+)
 from app.config import settings
 from app.db import create_escalation, db_session
 from app.schemas import ImageEvidence, QueryResponse, SourceCitation
 from retrieval.store import RetrievedChunk, retrieve_chunks
 
-PROMPT_VERSION = "kb-qa-v1"
+PROMPT_VERSION = "kb-qa-v2"
 
-# Approximate USD per 1M tokens for cost tracking
 MODEL_PRICING_USD_PER_M = {
     "claude-3-5-haiku-latest": (0.80, 4.00),
     "claude-3-5-haiku-20241022": (0.80, 4.00),
     "claude-3-5-sonnet-latest": (3.00, 15.00),
     "claude-3-5-sonnet-20241022": (3.00, 15.00),
-    "claude-sonnet-4-20250514": (3.00, 15.00),
+    "gemini-2.0-flash": (0.0, 0.0),
+    "demo-local-extractive": (0.0, 0.0),
 }
 
 SYSTEM_PROMPT = """You are the Knowledge Brain for a software and SaaS support team (Brilliant Directories Solution Center).
@@ -42,6 +46,8 @@ RULES:
 
 
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
+    if model.startswith("demo") or model.startswith("gemini"):
+        return 0.0
     in_rate, out_rate = MODEL_PRICING_USD_PER_M.get(model, (3.00, 15.00))
     return round((input_tokens * in_rate + output_tokens * out_rate) / 1_000_000.0, 6)
 
@@ -99,9 +105,15 @@ async def answer_question(
     create_escalation_on_miss: bool = True,
     db_path: str | None = None,
 ) -> QueryResponse:
-    """Retrieve evidence and synthesize a grounded, cited answer using Claude."""
+    """Retrieve evidence and synthesize a grounded, cited answer via active AI provider."""
     t0 = time.perf_counter()
-    selected_model = model or settings.claude_primary_model
+    provider = resolve_provider(model)
+    selected_model = (
+        "demo-local-extractive"
+        if provider == "demo"
+        else (model or (settings.gemini_model if provider == "gemini" else settings.claude_primary_model))
+    )
+
     chunks = retrieve_chunks(query=question, top_k=top_k, mode=mode, db_path=db_path)
 
     # Abstain early if retrieval found nothing or score is too weak
@@ -139,78 +151,40 @@ async def answer_question(
             prompt_version=PROMPT_VERSION,
         )
 
-    if not settings.anthropic_api_key:
-        latency = round((time.perf_counter() - t0) * 1000.0, 2)
-        return QueryResponse(
-            answer="ANTHROPIC_API_KEY is not configured. Retrieved candidate chunks, but cannot invoke Claude.",
-            status="error",
-            sources=[
-                SourceCitation(
-                    article_id=c.article_id,
-                    title=c.article_title,
-                    url=c.article_url,
-                    section_heading=c.section_heading,
-                    chunk_id=c.chunk_id,
-                    relevance=c.score,
-                    snippet=c.content[:280],
-                )
-                for c in chunks
-            ],
-            images=_fetch_images_for_chunks(chunks, db_path) if include_images else [],
-            confidence=0.0,
-            needs_human=True,
-            retrieval_mode=mode,
-            model_used=selected_model,
-            latency_ms=latency,
-            estimated_cost_usd=0.0,
-            prompt_version=PROMPT_VERSION,
-        )
-
-    evidence_blocks = []
-    for c in chunks:
-        evidence_blocks.append(
+    cost = 0.0
+    if provider == "demo":
+        parsed = synthesize_demo_kb_answer(question, chunks)
+    else:
+        evidence_blocks = [
             f"<evidence chunk_id=\"{c.chunk_id}\" title=\"{c.article_title}\" url=\"{c.article_url}\" "
             f"section=\"{c.section_heading}\" score=\"{c.score}\">\n{c.content}\n</evidence>"
-        )
-    user_prompt = (
-        f"User Question: {question}\n\n"
-        "Retrieved Evidence:\n"
-        + "\n\n".join(evidence_blocks)
-    )
-
-    try:
-        client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
-        msg = await client.messages.create(
-            model=selected_model,
-            max_tokens=900,
-            temperature=0.0,
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": user_prompt}],
-        )
-        raw_text = "".join(
-            block.text for block in msg.content if getattr(block, "type", "") == "text"
-        )
-        cost = estimate_cost(
-            selected_model,
-            getattr(msg.usage, "input_tokens", 0),
-            getattr(msg.usage, "output_tokens", 0),
-        )
-        parsed = _parse_json_response(raw_text)
-    except Exception as exc:
-        latency = round((time.perf_counter() - t0) * 1000.0, 2)
-        return QueryResponse(
-            answer=f"Knowledge Brain LLM synthesis failed: {exc}",
-            status="error",
-            sources=[],
-            images=[],
-            confidence=0.0,
-            needs_human=True,
-            retrieval_mode=mode,
-            model_used=selected_model,
-            latency_ms=latency,
-            estimated_cost_usd=0.0,
-            prompt_version=PROMPT_VERSION,
-        )
+            for c in chunks
+        ]
+        user_prompt = f"User Question: {question}\n\nRetrieved Evidence:\n" + "\n\n".join(evidence_blocks)
+        try:
+            if provider == "gemini":
+                res = await generate_with_gemini(SYSTEM_PROMPT, user_prompt, model=selected_model)
+            else:
+                res = await generate_with_claude(SYSTEM_PROMPT, user_prompt, model=selected_model)
+            selected_model = res.model_used
+            cost = estimate_cost(selected_model, res.input_tokens, res.output_tokens)
+            parsed = _parse_json_response(res.text)
+        except Exception as exc:
+            # Explicit failure visibility (fallback to demo extractive ONLY if explicitly in auto, else report error)
+            latency = round((time.perf_counter() - t0) * 1000.0, 2)
+            return QueryResponse(
+                answer=f"{provider.upper()} synthesis failed: {exc}",
+                status="error",
+                sources=[],
+                images=[],
+                confidence=0.0,
+                needs_human=True,
+                retrieval_mode=mode,
+                model_used=selected_model,
+                latency_ms=latency,
+                estimated_cost_usd=0.0,
+                prompt_version=PROMPT_VERSION,
+            )
 
     sufficient = bool(parsed.get("sufficient_evidence", False))
     cited_ids = set(parsed.get("cited_chunk_ids") or [])
@@ -244,8 +218,7 @@ async def answer_question(
         esc_id = esc["id"]
 
     latency = round((time.perf_counter() - t0) * 1000.0, 2)
-    confidence = float(parsed.get("confidence", 0.0))
-    confidence = max(0.0, min(1.0, confidence))
+    confidence = max(0.0, min(1.0, float(parsed.get("confidence", 0.0))))
 
     return QueryResponse(
         answer=str(parsed.get("answer", "")).strip(),

@@ -87,8 +87,13 @@ async def download_and_analyze_image(
     if not local_file.exists():
         local_file.write_bytes(img_bytes)
 
-    if not enable_vision or not settings.anthropic_api_key:
-        fallback = alt_text or nearby_text[:200] or "Screenshot stored locally (vision analysis pending API key)."
+    provider = settings.active_provider()
+    if not enable_vision or provider == "demo":
+        fallback = (
+            alt_text
+            or (f"[Demo Mode — Context near screenshot] {nearby_text[:220]}" if nearby_text else "")
+            or "Screenshot stored locally (multimodal vision API skipped in Demo Mode)."
+        )
         return VisionResult(
             local_path=str(local_file),
             image_hash=img_hash,

@@ -19,9 +19,13 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 class Settings(BaseSettings):
     """Typed runtime configuration for the Knowledge Brain service."""
 
+    ai_provider: str = os.getenv("AI_PROVIDER", "auto").lower()
+    demo_mode: bool = os.getenv("DEMO_MODE", "false").lower() == "true"
     anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     claude_primary_model: str = os.getenv("CLAUDE_PRIMARY_MODEL", "claude-3-5-sonnet-latest")
     claude_fast_model: str = os.getenv("CLAUDE_FAST_MODEL", "claude-3-5-haiku-latest")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
     sitemap_url: str = os.getenv(
         "SITEMAP_URL",
         "https://support.brilliantdirectories.com/support/sitemap.xml",
@@ -35,6 +39,20 @@ class Settings(BaseSettings):
     images_dir: str = str(DATA_DIR / "images")
     embedding_model_name: str = os.getenv("EMBEDDING_MODEL_NAME", "BAAI/bge-small-en-v1.5")
     task1_port: int = int(os.getenv("TASK1_PORT", "8001"))
+
+    def active_provider(self) -> str:
+        if self.demo_mode or self.ai_provider == "demo":
+            return "demo"
+        if self.ai_provider == "claude" and self.anthropic_api_key:
+            return "claude"
+        if self.ai_provider == "gemini" and self.gemini_api_key:
+            return "gemini"
+        if self.ai_provider == "auto":
+            if self.anthropic_api_key:
+                return "claude"
+            if self.gemini_api_key:
+                return "gemini"
+        return "demo"
 
 
 settings = Settings()

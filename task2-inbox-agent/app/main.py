@@ -55,6 +55,7 @@ async def health() -> dict:
         emails_count = conn.execute("SELECT COUNT(*) FROM emails").fetchone()[0]
         drafts_count = conn.execute("SELECT COUNT(*) FROM drafts").fetchone()[0]
         fb_count = conn.execute("SELECT COUNT(*) FROM feedback_records").fetchone()[0]
+    provider = settings.active_provider()
     return {
         "status": "ok",
         "service": "task2-inbox-agent",
@@ -62,7 +63,10 @@ async def health() -> dict:
         "drafts_generated": drafts_count,
         "feedback_records": fb_count,
         "knowledge_api_url": settings.knowledge_api_url,
+        "active_provider": provider,
+        "demo_mode": provider == "demo",
         "claude_configured": bool(settings.anthropic_api_key),
+        "gemini_configured": bool(settings.gemini_api_key),
     }
 
 
